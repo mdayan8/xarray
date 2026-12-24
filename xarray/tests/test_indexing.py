@@ -1379,3 +1379,24 @@ def test_pandas_StringDtype_index_coerces_to_numpy() -> None:
     da = DataArray([0, 1], coords={"x": ["x1", "x2"]})
     actual = concat([da, da], dim=pd.Index(["y1", "y2"], name="y"))
     assert isinstance(actual["y"].dtype, np.dtypes.StringDType)
+
+
+def test_sel_multi_dimensional_coord_error_message() -> None:
+    da = DataArray(
+        np.zeros((5, 3)),
+        dims=("time", "view"),
+        coords={
+            "time": (
+                ("time", "view"),
+                np.arange(5)[:, None] * 0.6 + [0.0, 0.2, 0.4],
+            )
+        },
+    )
+    with pytest.raises(ValueError, match="a label does not identify one position"):
+        da.sel(time=0.6)
+
+
+def test_sel_scalar_coord_error_message() -> None:
+    da = DataArray(np.zeros(3), dims="x", coords={"x": [0, 1, 2]})
+    with pytest.raises(ValueError, match=r"select by scalar coordinate 'x'"):
+        da.isel(x=0).sel(x=0)
