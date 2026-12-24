@@ -1367,10 +1367,18 @@ def validate_dataarray_coords(
     indexes: Mapping[Hashable, Index]
     if isinstance(coords, Coordinates):
         indexes = coords.xindexes
+        # go through the variables rather than Coordinates.items(): that goes
+        # through __getitem__, which builds a DataArray by scanning every
+        # variable, making this loop quadratic in the number of coordinates
+        variables = coords.variables
+        items: Iterable[tuple[Hashable, Variable]] = (
+            (k, variables[k]) for k in coords
+        )
     else:
         indexes = {}
+        items = coords.items()
 
-    for k, v in coords.items():
+    for k, v in items:
         if k in indexes:
             invalid = not indexes[k].should_add_coord_to_array(k, v, dim_set)
         else:
