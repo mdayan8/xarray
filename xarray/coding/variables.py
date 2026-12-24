@@ -268,19 +268,27 @@ def _encode_unsigned_fill_value(
         # passes if provided fill value fits in encoded on-disk type
         new_fill = encoded_dtype.type(fill_value)
     except OverflowError:
-        encoded_kind_str = "signed" if encoded_dtype.kind == "i" else "unsigned"
-        emit_user_level_warning(
-            f"variable {name!r} will be stored as {encoded_kind_str} integers "
-            f"but _FillValue attribute can't be represented as a "
-            f"{encoded_kind_str} integer.",
-            SerializationWarning,
-        )
         # user probably provided the fill as the in-memory dtype,
         # convert to on-disk type to match CF standard
         orig_kind = "u" if encoded_dtype.kind == "i" else "i"
         orig_dtype = np.dtype(f"{orig_kind}{encoded_dtype.itemsize}")
-        # use view here to prevent OverflowError
-        new_fill = np.array(fill_value, dtype=orig_dtype).view(encoded_dtype).item()
+        try:
+            # use view here to prevent OverflowError
+            new_fill = np.array(fill_value, dtype=orig_dtype).view(encoded_dtype).item()
+        except OverflowError:
+            raise ValueError(
+                f"variable {name!r} has _Unsigned set, but its fill value "
+                f"{fill_value!r} does not fit either the on-disk dtype "
+                f"{encoded_dtype} or {orig_dtype}. Use a fill value that fits in "
+                f"{encoded_dtype.itemsize * 8} bits."
+            ) from None
+        encoded_kind_str = "signed" if encoded_dtype.kind == "i" else "unsigned"
+        emit_user_level_warning(
+            f"variable {name!r} will be stored as {encoded_kind_str} integers "
+            f"but _FillValue attribute can't be represented as an "
+            f"{encoded_kind_str} integer.",
+            SerializationWarning,
+        )
     return new_fill
 
 
