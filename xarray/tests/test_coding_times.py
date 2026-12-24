@@ -2444,3 +2444,13 @@ class TestInferDtypeOptIn:
         )
         assert decoded.dtype == np.dtype("datetime64[ms]")
         assert_identical(decoded.compute(), expected.load())
+
+@pytest.mark.parametrize("units", ["ns since 2000-01-01", "fortnights since 2000-01-01"])
+def test_encode_cf_datetime_unknown_units(units) -> None:
+    original = Variable(
+        ("x",),
+        np.array(["2000-01-01"], dtype="datetime64[ns]"),
+        encoding={"units": units},
+    )
+    with pytest.raises(ValueError, match="unexpected time unit"):
+        conventions.encode_cf_variable(original)
