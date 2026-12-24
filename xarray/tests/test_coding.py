@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import warnings
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -254,3 +256,45 @@ def test_decode_signed_from_unsigned(bits) -> None:
     decoded = coder.decode(encoded)
     assert decoded.dtype == signed_dtype
     assert decoded.values == original_values
+
+@pytest.mark.parametrize(
+    ("dtype", "fill_value", "expected_fill"),
+    [
+        ("uint8", 255, 255),  # fits the on-disk dtype
+        ("uint8", -1, 255),  # only fits the signed integer of the same size
+        ("int8", 200, -56),
+        ("uint16", -9999, 55537),
+    ],
+)
+def test_encode_unsigned_fill_value(dtype, fill_value, expected_fill) -> None:
+    # the fill value is given as the in-memory dtype, so it is converted to
+    # what the on-disk dtype can store, with a warning when it has to be
+    original = xr.Variable(
+        ("x",),
+        np.array([1, 2, 3], dtype=dtype),
+        encoding={"_Unsigned": "true", "_FillValue": fill_value, "dtype": dtype},
+    )
+    with warnings.catch_warnings(record=True) as record:
+        warnings.simplefilter("always")
+        encoded = variables.CFMaskCoder().encode(original, name="v")
+
+    assert encoded.dtype == np.dtype(dtype)
+    assert encoded.attrs["_Unsigned"] == "true"
+    assert encoded.attrs["_FillValue"] == expected_fill
+    np.testing.assert_array_equal(encoded.values, [1, 2, 3])
+    reinterpreted = expected_fill != fill_value
+    assert bool(record) is reinterpreted
+    if reinterpreted:
+        assert issubclass(record[0].category, xr.SerializationWarning)
+
+
+def test_encode_unsigned_fill_value_unrepresentable() -> None:
+    # a fill value that fits neither the on-disk dtype nor the integer of the
+    # other signedness of the same size cannot be stored at all
+    original = xr.Variable(
+        ("x",),
+        np.array([1, 2, 3], dtype="uint8"),
+        encoding={"_Unsigned": "true", "_FillValue": -9999, "dtype": "uint8"},
+    )
+    with pytest.raises(ValueError, match="does not fit either the on-disk dtype"):
+        variables.CFMaskCoder().encode(original, name="v")
