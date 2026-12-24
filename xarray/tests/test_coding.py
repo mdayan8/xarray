@@ -254,3 +254,28 @@ def test_decode_signed_from_unsigned(bits) -> None:
     decoded = coder.decode(encoded)
     assert decoded.dtype == signed_dtype
     assert decoded.values == original_values
+
+@pytest.mark.parametrize(
+    ("dtype", "fill_value"),
+    [
+        ("int8", -128),
+        ("int16", -9999),
+        ("int32", -9999),
+        ("uint8", 255),
+        ("uint16", 65535),
+    ],
+)
+def test_CFScaleOffsetCoder_encode_integer_data_with_fill_value(dtype, fill_value) -> None:
+    # packing integer data needs floating point data for the offset and the
+    # scale, whether or not a fill value is given
+    original = xr.Variable(
+        ("x",),
+        np.array([1, 2, 3], dtype=dtype),
+        encoding={"scale_factor": 0.1, "add_offset": 10.0, "_FillValue": fill_value},
+    )
+    encoded = encode_cf_variable(original)
+    np.testing.assert_allclose(np.asarray(encoded.values), [-90.0, -80.0, -70.0])
+    assert encoded.attrs["_FillValue"] == fill_value
+
+    roundtripped = decode_cf_variable("v", encoded)
+    np.testing.assert_allclose(np.asarray(roundtripped.values), [1.0, 2.0, 3.0])
