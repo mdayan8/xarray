@@ -71,6 +71,16 @@ _US_PER_TIME_DELTA = {
     "days": 24 * 60 * 60 * 1_000_000,
 }
 
+def _netcdf_to_microseconds(units: str) -> int:
+    try:
+        return _US_PER_TIME_DELTA[units]
+    except KeyError:
+        raise ValueError(
+            f"unexpected time unit {units!r}, expected one of "
+            f"{', '.join(sorted(_US_PER_TIME_DELTA))}"
+        ) from None
+
+
 _NETCDF_TIME_UNITS_CFTIME = [
     "days",
     "hours",
@@ -134,22 +144,28 @@ def _is_numpy_compatible_time_range(times):
         return True
 
 
+_NETCDF_TO_NUMPY_TIMEUNIT = {
+    "nanoseconds": "ns",
+    "microseconds": "us",
+    "milliseconds": "ms",
+    "seconds": "s",
+    "minutes": "m",
+    "hours": "h",
+    "days": "D",
+}
+
+
 def _netcdf_to_numpy_timeunit(units: str) -> NPDatetimeUnitOptions:
     units = units.lower()
     if not units.endswith("s"):
         units = f"{units}s"
-    return cast(
-        NPDatetimeUnitOptions,
-        {
-            "nanoseconds": "ns",
-            "microseconds": "us",
-            "milliseconds": "ms",
-            "seconds": "s",
-            "minutes": "m",
-            "hours": "h",
-            "days": "D",
-        }[units],
-    )
+    try:
+        return cast(NPDatetimeUnitOptions, _NETCDF_TO_NUMPY_TIMEUNIT[units])
+    except KeyError:
+        raise ValueError(
+            f"unexpected time unit {units!r}, expected one of "
+            f"{', '.join(sorted(_NETCDF_TO_NUMPY_TIMEUNIT))}"
+        ) from None
 
 
 def _numpy_to_netcdf_timeunit(units: NPDatetimeUnitOptions) -> str:
@@ -778,7 +794,7 @@ def decode_cf_timedelta(
 
 
 def _unit_timedelta_cftime(units: str) -> timedelta:
-    return timedelta(microseconds=_US_PER_TIME_DELTA[units])
+    return timedelta(microseconds=_netcdf_to_microseconds(units))
 
 
 def _unit_timedelta_numpy(units: str) -> np.timedelta64:
@@ -806,7 +822,7 @@ def _infer_time_units_from_diff(unique_timedeltas) -> str:
 
 
 def _time_units_to_timedelta(units: str) -> timedelta:
-    return timedelta(microseconds=_US_PER_TIME_DELTA[units])
+    return timedelta(microseconds=_netcdf_to_microseconds(units))
 
 
 def infer_calendar_name(dates: Any) -> CFCalendar:
