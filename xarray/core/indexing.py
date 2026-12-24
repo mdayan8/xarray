@@ -154,11 +154,18 @@ def group_indexers_by_index(
         index: Index = obj.xindexes.get(key, None)
         if index is None and key in obj.coords:
             coord = obj.coords[key]
+            if coord.ndim == 0:
+                raise ValueError(
+                    f"Cannot select by scalar coordinate {key!r}. To keep {key!r} as a "
+                    f"dimension, select with a list instead, such as "
+                    f".isel({key}=[0])."
+                )
             if coord.ndim != 1:
                 raise ValueError(
-                    "Could not automatically create PandasIndex for "
-                    f"coord {key!r} with {coord.ndim} dimensions. Please explicitly "
-                    "set the index using `set_xindex`."
+                    f"Cannot select by coordinate {key!r} with dimensions "
+                    f"{coord.dims!r}: a label does not identify one position along a "
+                    "single dimension. Select along one of its dimensions first, or "
+                    "set a custom index with set_xindex."
                 )
             index = PandasIndex.from_variables(
                 {key: obj.coords[key].variable}, options={}
