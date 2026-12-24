@@ -316,3 +316,19 @@ class TestCoordinates:
 
         actual = coords1 | coords2
         assert_identical(Dataset(coords=actual), expected)
+
+def test_dataarray_coords_validation_does_not_build_dataarrays(monkeypatch) -> None:
+    # validating coords must not go through Coordinates.__getitem__, which
+    # builds a DataArray by scanning every variable and made construction
+    # quadratic in the number of coordinates
+    coords = Coordinates({"x": [0, 1, 2], "y": ("x", [1, 2, 3])})
+    calls = []
+    original = type(coords).__getitem__
+
+    def counting_getitem(self, key):
+        calls.append(key)
+        return original(self, key)
+
+    monkeypatch.setattr(type(coords), "__getitem__", counting_getitem)
+    DataArray([1, 2, 3], dims="x", coords=coords)
+    assert calls == []
