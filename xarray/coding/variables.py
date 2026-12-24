@@ -533,7 +533,10 @@ class CFScaleOffsetCoder(VariableCoder):
             # if we have a _FillValue/masked_value we do not want to cast now
             # but leave that to CFMaskCoder
             dtype = data.dtype
-            if "_FillValue" not in encoding and "missing_value" not in encoding:
+            has_fill_value = "_FillValue" in encoding or "missing_value" in encoding
+            if not has_fill_value or not np.issubdtype(dtype, np.floating):
+                # CFMaskCoder leaves integer data as it is, but packing it
+                # needs floating point data for the offset and the scale
                 dtype = _choose_float_dtype(data.dtype, encoding)
             # but still we need a copy prevent changing original data
             data = duck_array_ops.astype(data, dtype=dtype, copy=True)
